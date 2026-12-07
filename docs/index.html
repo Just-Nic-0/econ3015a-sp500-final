@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Can Past Prices Time the S&amp;P 500? | Nicholas Muller</title>
+<meta name="description" content="ECON 3015A final project: tuning a Random Forest market-timing rule for investment returns and testing it against buy-and-hold.">
+<style>
+  :root { --ink:#1d2433; --muted:#5b6577; --line:#e3e7ee; --accent:#1f5fae; --bg:#fbfcfe; --card:#ffffff; --good:#1b7f4b; --bad:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:17px/1.6 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:linear-gradient(135deg,#0f2a4d,#1f5fae); color:#fff; padding:56px 20px 44px; }
+  header .wrap { max-width:920px; margin:0 auto; }
+  header h1 { margin:0 0 10px; font-size:2.1rem; line-height:1.2; }
+  header p { margin:4px 0; color:#d6e3f5; }
+  nav { position:sticky; top:0; background:#fff; border-bottom:1px solid var(--line); z-index:5; }
+  nav .wrap { max-width:920px; margin:0 auto; padding:8px 20px; display:flex; flex-wrap:wrap; gap:4px 18px; font-size:.92rem; }
+  nav a { color:var(--muted); text-decoration:none; } nav a:hover { color:var(--accent); }
+  main { max-width:920px; margin:0 auto; padding:10px 20px 60px; }
+  section { padding:26px 0 8px; border-bottom:1px solid var(--line); }
+  h2 { font-size:1.45rem; margin:0 0 10px; }
+  h3 { font-size:1.1rem; margin:22px 0 6px; }
+  a { color:var(--accent); }
+  .callout { background:#eef4fc; border-left:4px solid var(--accent); padding:12px 16px; border-radius:6px; margin:14px 0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin:16px 0; }
+  .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; }
+  .stat b { display:block; font-size:1.5rem; } .stat span { color:var(--muted); font-size:.88rem; }
+  figure { margin:18px 0; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
+  figure img { width:100%; height:auto; display:block; }
+  figcaption { color:var(--muted); font-size:.9rem; margin-top:8px; }
+  table { border-collapse:collapse; width:100%; font-size:.93rem; margin:12px 0; background:var(--card); }
+  th, td { border:1px solid var(--line); padding:7px 9px; text-align:right; }
+  th:first-child, td:first-child { text-align:left; }
+  th { background:#f2f5fa; }
+  tr.hl td { background:#f0faf4; }
+  .neg { color:var(--bad); } .pos { color:var(--good); }
+  ul li { margin:4px 0; }
+  footer { max-width:920px; margin:0 auto; padding:24px 20px 50px; color:var(--muted); font-size:.88rem; }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>Can Past Prices Time the S&amp;P 500?</h1>
+  <p>Tuning a Random Forest market-timing rule for investment returns rather than prediction accuracy</p>
+  <p>Nicholas Muller · ECON 3015A Programming for Economics &amp; Analytics, Cal Poly · December 2026</p>
+</div></header>
+<nav><div class="wrap">
+  <a href="#overview">Overview</a><a href="#data">Data &amp; method</a><a href="#contrib">My contributions</a>
+  <a href="#findings">Findings</a><a href="#conclusions">Conclusions</a><a href="#limits">Limitations</a><a href="#sources">Sources &amp; code</a>
+</div></nav>
+<main>
+
+<section id="overview">
+  <h2>Overview and motivation</h2>
+  <p>Can a machine-learning model that sees only <em>past</em> S&amp;P 500 prices tell an investor <strong>when to be in the market</strong> well enough to beat simply buying and holding the index? The weak-form efficient-market hypothesis says no. Market-timing rules and "technical" trading strategies claim otherwise.</p>
+  <p>My semester project began with a classroom version of a well-known tutorial model: a Random Forest that predicts whether tomorrow's close will be higher than today's. It was judged by <em>precision</em>, the share of predicted "up" days that really were up. An investor, however, cares about <strong>returns and risk</strong>. For the final project I rebuilt the evaluation around returns and tuned the model for them, then tested the result honestly against buy-and-hold.</p>
+  <div class="callout"><strong>Short answer:</strong> not reliably. Fixing the model's predictors and tuning it for returns turned a losing rule (−16%) into one that beat buy-and-hold over 2020–2026 (+209% vs. +132%). Almost all of that advantage, however, came from the 2020 COVID crash and rebound, and the 95% uncertainty interval includes zero.</div>
+</section>
+
+<section id="data">
+  <h2>Data and computational method</h2>
+  <p><strong>Data.</strong> Daily S&amp;P 500 index values (Open, High, Low, Close, Volume) from January 1990 to November 2026, about 9,300 trading days. The source is Yahoo Finance, using the fixed file supplied for the course.</p>
+  <p><strong>Model.</strong> A <em>Random Forest</em> averages hundreds of decision trees. Each tree asks a series of yes/no questions about the predictors (for example, "was the last month's return below −3%?") and ends with an estimated probability that tomorrow is an up day.</p>
+  <p><strong>Trading rule.</strong> At each day's close, be invested in the index tomorrow if the predicted probability of an up day exceeds a threshold; otherwise hold cash. Every switch in or out costs 5 basis points.</p>
+  <h3>How the test was kept honest</h3>
+  <ul>
+    <li><strong>Walk-forward training:</strong> each year is predicted by a model trained only on earlier years, refit every January, just as it would be used in practice.</li>
+    <li><strong>Three separate periods:</strong> training data (1990 to the year before each prediction), <strong>validation</strong> years 2014–2019 used to choose tree depth, minimum split size and the threshold (64 combinations), and <strong>test</strong> years 2020–2026 used only once, after every choice was fixed.</li>
+    <li><strong>One change at a time:</strong> A (original model) → B (A with better predictors) → C (B tuned for returns), each compared with buy-and-hold.</li>
+  </ul>
+</section>
+
+<section id="contrib">
+  <h2>My contributions</h2>
+  <p>The starting point was Dataquest's S&amp;P 500 prediction walkthrough (Vik Paruchuri) and my instructor's simplified classroom version of it. In earlier milestones I reproduced the baseline and tested one setting. For the final project I added the following:</p>
+  <ul>
+    <li><strong>Diagnosed why the baseline failed.</strong> It used raw price <em>levels</em>. Because the index keeps setting new highs, test-period prices fall outside anything the trees saw during training, and decision trees cannot extrapolate. In one test block, 99.9% of prices were above the training maximum, and the model almost never predicted "up."</li>
+    <li><strong>Replaced price levels with scale-free predictors</strong> built from log returns: momentum over 1 day to 1 year, distance from moving averages, volatility, intraday range and relative volume.</li>
+    <li><strong>Built a walk-forward engine and a return-based hyperparameter search,</strong> following my instructor's suggestion to tune for investment returns using a separate validation period.</li>
+    <li><strong>Validated the program:</strong> checks against look-ahead bias, hand-checked return accounting, a bootstrap of the uncertainty, and robustness checks for trading costs and individual years.</li>
+  </ul>
+  <p>I used generative AI (Claude Opus, through the Hermes Agent app) substantially for code and drafting. This is disclosed in the notebook's AI Use Log.</p>
+</section>
+
+<section id="findings">
+  <h2>Principal findings</h2>
+  <div class="grid">
+    <div class="stat"><b class="neg">0.537 &lt; 0.541</b><span>Baseline precision vs. simply predicting "up" every day</span></div>
+    <div class="stat"><b>0 of 64</b><span>Tuned settings that beat buy-and-hold in the 2014–2019 validation years</span></div>
+    <div class="stat"><b class="pos">+209% vs +132%</b><span>Tuned model vs. buy-and-hold, 2020 to Nov. 2026 (after costs)</span></div>
+    <div class="stat"><b>−1.0% to +12.6%</b><span>95% interval for the tuned model's yearly edge, which includes zero</span></div>
+  </div>
+
+  <figure>
+    <img src="figures/test_equity_curves.png" alt="Growth of one dollar, 2020 to 2026, for models A, B, C and buy-and-hold">
+    <figcaption><strong>Held-out test period.</strong> Growth of $1 after 5 bp trading costs. The tuned model (C) pulls ahead in early 2020 and afterward mostly moves in parallel with buy-and-hold (black).</figcaption>
+  </figure>
+
+  <table>
+    <tr><th>Test period (Jan 2020 – Nov 2026)</th><th>Total return</th><th>Annual</th><th>Sharpe</th><th>Max drawdown</th><th>Days invested</th></tr>
+    <tr><td>A. Original model (raw prices)</td><td class="neg">−16.4%</td><td>−2.6%</td><td>−0.17</td><td>−32.0%</td><td>41%</td></tr>
+    <tr><td>B. + log-return predictors</td><td>71.9%</td><td>8.3%</td><td>0.48</td><td>−27.6%</td><td>71%</td></tr>
+    <tr class="hl"><td>C. + tuned for returns</td><td class="pos">208.8%</td><td>17.9%</td><td>0.88</td><td>−26.1%</td><td>94%</td></tr>
+    <tr><td>Buy and hold</td><td>131.6%</td><td>13.1%</td><td>0.61</td><td>−33.9%</td><td>100%</td></tr>
+  </table>
+
+  <h3>Where the advantage came from</h3>
+  <table>
+    <tr><th>Calendar-year return</th><th>2020</th><th>2021</th><th>2022</th><th>2023</th><th>2024</th><th>2025</th><th>2026*</th></tr>
+    <tr class="hl"><td>C. Tuned model</td><td class="pos">57.9%</td><td>29.0%</td><td>−19.3%</td><td>18.9%</td><td>22.5%</td><td>16.8%</td><td>10.4%</td></tr>
+    <tr><td>Buy and hold</td><td>13.5%</td><td>29.6%</td><td>−20.3%</td><td>24.0%</td><td>23.7%</td><td>16.9%</td><td>10.1%</td></tr>
+  </table>
+  <p style="color:var(--muted);font-size:.88rem">*2026 through November 6.</p>
+
+  <figure>
+    <img src="figures/validation_grid.png" alt="Heatmaps of validation returns across tree depth, minimum split size and threshold">
+    <figcaption><strong>Tuning on 2014–2019.</strong> Net return for each of the 64 settings. The best setting (shallow trees, lowest threshold) is the one that stays invested almost all the time, and none beat buy-and-hold's 78%. Every extra day in cash gives up the market's upward drift.</figcaption>
+  </figure>
+
+  <figure>
+    <img src="figures/baseline_complexity.png" alt="Training and backtest precision as tree complexity changes">
+    <figcaption><strong>Overfitting in the original model.</strong> More complex trees fit the training data almost perfectly (training precision near 1.0), while out-of-sample precision never beats the always-"up" benchmark (dashed line).</figcaption>
+  </figure>
+</section>
+
+<section id="conclusions">
+  <h2>Conclusions</h2>
+  <ul>
+    <li><strong>Predicting the daily direction of the market from past prices barely works,</strong> which is consistent with weak-form market efficiency. Precision stayed within about 3 percentage points of the always-"up" rate in every model.</li>
+    <li><strong>The biggest gains came from fixing a modeling error, not from a market insight.</strong> Moving from price levels to returns turned −16% into +72%.</li>
+    <li><strong>Tuning for returns rewarded staying invested.</strong> In a market that drifts upward, time spent in cash is expensive.</li>
+    <li>The tuned model's 2020–2026 win came almost entirely from one crisis. Its exits happened when the market was <em>already</em> volatile, which hints at possible <strong>risk-management</strong> value in turbulent periods, not at general forecasting skill. For a long-term investor, buy-and-hold remains the benchmark to beat.</li>
+  </ul>
+</section>
+
+<section id="limits">
+  <h2>Limitations</h2>
+  <ul>
+    <li>Trades are assumed to execute at the same close used to make the decision. Next-open execution would be more realistic.</li>
+    <li>The index excludes dividends, and cash earns 0%. Including both would change the returns slightly in each direction.</li>
+    <li>There is one test period dominated by one episode, the winning setting was chosen from 64, and I knew the 2020–2026 market history in advance.</li>
+    <li>In 1991–2006 the data's daily Open usually equals the previous Close, which weakens two of the predictors in early training years.</li>
+    <li>Next steps: total-return data with Treasury-bill interest, evaluation across more crises, comparison with a simple "exit when volatility is high" rule, and eventually applying the same pipeline to GPU rental prices from my senior project.</li>
+  </ul>
+</section>
+
+<section id="sources">
+  <h2>Acknowledgments, sources and code</h2>
+  <ul>
+    <li><strong>Original project:</strong> Dataquest (Vik Paruchuri), <a href="https://github.com/dataquestio/project-walkthroughs/tree/master/sp_500">S&amp;P 500 prediction walkthrough</a>.</li>
+    <li><strong>Classroom starter code and fixed dataset:</strong> Prof. Nicola Rathbun, ECON 3015A, Cal Poly.</li>
+    <li><strong>Data:</strong> S&amp;P 500 index (^GSPC) daily prices from <a href="https://finance.yahoo.com/quote/%5EGSPC/history/">Yahoo Finance</a>. The data file is not re-hosted here; the course file is submitted on Canvas, and a similar file can be downloaded with <code>yfinance</code>.</li>
+    <li><strong>Methods:</strong> <a href="https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html">scikit-learn Random Forest</a>; Fama (1970), <a href="https://doi.org/10.2307/2325486">efficient capital markets</a>; Künsch (1989), <a href="https://doi.org/10.1214/aos/1176347265">block bootstrap</a>.</li>
+    <li><strong>Code:</strong> <a href="https://github.com/Just-Nic-0/econ3015a-sp500-final/blob/main/ECON3015A_Final_SP500_Muller.ipynb">final Jupyter notebook</a> (runs from start to finish with the course data file) and the <a href="https://github.com/Just-Nic-0/econ3015a-sp500-final">project repository</a>.</li>
+  </ul>
+</section>
+</main>
+<footer>Nicholas Muller · ECON 3015A final project, Cal Poly San Luis Obispo · December 2026. This is a class project, not investment advice.</footer>
+</body>
+</html>
