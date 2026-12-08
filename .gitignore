@@ -2,3 +2,13 @@ sp500.csv
 *.csv
 .ipynb_checkpoints/
 __pycache__/
+
+# local-only working files
+HANDOFF.md
+ECON3015A_Final_SP500_Muller.ipynb
+ECON3015A_Final_SP500_Muller_v2.ipynb
+ECON3015A_Final_SP500_Muller_v3.ipynb
+figures/baseline_complexity.png
+figures/depth_bias_variance.png
+figures/test_equity_curves.png
+figures/validation_grid.png

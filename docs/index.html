@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Can Past Prices Time the S&amp;P 500? | Nicholas Muller</title>
-<meta name="description" content="ECON 3015A final project: tuning a Random Forest market-timing rule for investment returns and testing it against buy-and-hold.">
+<title>Can Machine Learning Beat &ldquo;Always Up&rdquo;? | Nicholas Muller</title>
+<meta name="description" content="ECON 3015A final project: can random forests or an ARIMA model predict the S&amp;P 500's daily direction well enough to beat buy-and-hold?">
 <style>
   :root { --ink:#1d2433; --muted:#5b6577; --line:#e3e7ee; --accent:#1f5fae; --bg:#fbfcfe; --card:#ffffff; --good:#1b7f4b; --bad:#b3261e; }
   * { box-sizing:border-box; }
@@ -27,6 +27,7 @@
   .stat b { display:block; font-size:1.5rem; } .stat span { color:var(--muted); font-size:.88rem; }
   figure { margin:18px 0; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; }
   figure img { width:100%; height:auto; display:block; }
+  figure.half img { max-width:640px; margin:0 auto; }
   figcaption { color:var(--muted); font-size:.9rem; margin-top:8px; }
   table { border-collapse:collapse; width:100%; font-size:.93rem; margin:12px 0; background:var(--card); }
   th, td { border:1px solid var(--line); padding:7px 9px; text-align:right; }
@@ -34,113 +35,157 @@
   th { background:#f2f5fa; }
   tr.hl td { background:#f0faf4; }
   .neg { color:var(--bad); } .pos { color:var(--good); }
-  ul li { margin:4px 0; }
+  ul li, ol li { margin:4px 0; }
+  code { background:#f2f5fa; padding:1px 5px; border-radius:4px; font-size:.9em; }
   footer { max-width:920px; margin:0 auto; padding:24px 20px 50px; color:var(--muted); font-size:.88rem; }
 </style>
 </head>
 <body>
 <header><div class="wrap">
-  <h1>Can Past Prices Time the S&amp;P 500?</h1>
-  <p>Tuning a Random Forest market-timing rule for investment returns rather than prediction accuracy</p>
-  <p>Nicholas Muller · ECON 3015A Programming for Economics &amp; Analytics, Cal Poly · December 2026</p>
+  <h1>Can Machine Learning Beat &ldquo;Always Up&rdquo;?</h1>
+  <p>Predicting the S&amp;P 500's daily direction with random forests and ARIMA, and testing them against buy-and-hold</p>
+  <p>Nicholas Muller · ECON 3015A, Cal Poly San Luis Obispo · December 2026</p>
 </div></header>
 <nav><div class="wrap">
-  <a href="#overview">Overview</a><a href="#data">Data &amp; method</a><a href="#contrib">My contributions</a>
-  <a href="#findings">Findings</a><a href="#conclusions">Conclusions</a><a href="#limits">Limitations</a><a href="#sources">Sources &amp; code</a>
+  <a href="#overview">Overview</a><a href="#data">Data &amp; method</a><a href="#predictable">Is it predictable?</a>
+  <a href="#baseline">Baseline</a><a href="#contrib">My contributions</a><a href="#findings">Findings</a>
+  <a href="#conclusions">Conclusions</a><a href="#limits">Limitations</a><a href="#sources">Sources &amp; code</a>
 </div></nav>
 <main>
 
 <section id="overview">
   <h2>Overview and motivation</h2>
-  <p>Can a machine-learning model that sees only <em>past</em> S&amp;P 500 prices tell an investor <strong>when to be in the market</strong> well enough to beat simply buying and holding the index? The weak-form efficient-market hypothesis says no. Market-timing rules and "technical" trading strategies claim otherwise.</p>
-  <p>My semester project began with a classroom version of a well-known tutorial model: a Random Forest that predicts whether tomorrow's close will be higher than today's. It was judged by <em>precision</em>, the share of predicted "up" days that really were up. An investor, however, cares about <strong>returns and risk</strong>. For the final project I rebuilt the evaluation around returns and tuned the model for them, then tested the result honestly against buy-and-hold.</p>
-  <div class="callout"><strong>Short answer:</strong> not reliably. Fixing the model's predictors and tuning it for returns turned a losing rule (−16%) into one that beat buy-and-hold over 2020–2026 (+209% vs. +132%). Almost all of that advantage, however, came from the 2020 COVID crash and rebound, and the 95% uncertainty interval includes zero.</div>
+  <p><strong>Question.</strong> Can a model that uses past S&amp;P 500 prices predict tomorrow's direction well enough to beat a simple buy-and-hold strategy, in both accuracy and total investment return?</p>
+  <p><strong>Why it matters.</strong> Many online trading strategies claim to time the market from price history alone. If a model of reasonable sophistication cannot beat the &ldquo;always up&rdquo; rule, an investor would do better simply holding the index.</p>
+  <p><strong>The benchmark: always up.</strong> Over the long run, the S&amp;P 500 reflects the profits of large U.S. companies, and those profits grow with forces that build over time: technology raises productivity, population growth adds workers and customers, and inflation raises nominal prices. Betting on this long-run drift is reasonable, though not guaranteed. Japan's Nikkei 225 took about 34 years to regain its 1989 peak.</p>
+  <div class="callout"><strong>Short answer: no model convincingly beat &ldquo;always up.&rdquo;</strong> No model beat it on accuracy. An optimized random forest beat it on total return from 2020 to November 2026 (149.9% vs. 131.7%), but its entire lead came from the 2020 COVID crash. It trailed buy-and-hold in every year since.</div>
 </section>
 
 <section id="data">
   <h2>Data and computational method</h2>
-  <p><strong>Data.</strong> Daily S&amp;P 500 index values (Open, High, Low, Close, Volume) from January 1990 to November 2026, about 9,300 trading days. The source is Yahoo Finance, using the fixed file supplied for the course.</p>
-  <p><strong>Model.</strong> A <em>Random Forest</em> averages hundreds of decision trees. Each tree asks a series of yes/no questions about the predictors (for example, "was the last month's return below −3%?") and ends with an estimated probability that tomorrow is an up day.</p>
-  <p><strong>Trading rule.</strong> At each day's close, be invested in the index tomorrow if the predicted probability of an up day exceeds a threshold; otherwise hold cash. Every switch in or out costs 5 basis points.</p>
+  <p><strong>Data.</strong> Daily S&amp;P 500 index values (Open, High, Low, Close, Volume) from January 2, 1990 to November 2026, about 9,300 trading days, from Yahoo Finance via the fixed file supplied for the course.</p>
+  <p><strong>Prediction task.</strong> At each day's close, predict whether tomorrow's close will be higher. A strategy is invested in the index on days it predicts &ldquo;up&rdquo; and holds cash otherwise. There are no trading costs, and cash earns 0%.</p>
+  <p><strong>Four strategies, all on exactly the same days:</strong></p>
+  <ol>
+    <li><strong>Always up</strong> (buy and hold): the benchmark.</li>
+    <li><strong>Initial random forest</strong> from my Milestones 3&ndash;4: 30 trees using today's raw Open, High, Low, Close and Volume.</li>
+    <li><strong>Optimized random forest:</strong> 11 relative predictors built from returns, with tree depth tuned for investment return.</li>
+    <li><strong>ARIMA</strong>, a classical time-series model, fitted to the log price with drift.</li>
+  </ol>
   <h3>How the test was kept honest</h3>
   <ul>
-    <li><strong>Walk-forward training:</strong> each year is predicted by a model trained only on earlier years, refit every January, just as it would be used in practice.</li>
-    <li><strong>Three separate periods:</strong> training data (1990 to the year before each prediction), <strong>validation</strong> years 2014–2019 used to choose tree depth, minimum split size and the threshold (64 combinations), and <strong>test</strong> years 2020–2026 used only once, after every choice was fixed.</li>
-    <li><strong>One change at a time:</strong> A (original model) → B (A with better predictors) → C (B tuned for returns), each compared with buy-and-hold.</li>
+    <li><strong>Same backtest as the milestones:</strong> each model is trained on the first 6,000 trading days (1990 to October 2013), predicts the next 750 days, then adds those days' actual outcomes to the training data, retrains and repeats. Every prediction uses only earlier data.</li>
+    <li><strong>Separate validation and test periods:</strong> settings were chosen using October 2013&ndash;2019 only. The <strong>test period, January 2020 to November 2026</strong>, was used once, after every choice was fixed.</li>
+    <li><strong>Program checks:</strong> the notebook verifies that the target is built correctly, that no predictor uses future information, that all models predict the same 3,281 days, and that the return calculation matches the index's actual change.</li>
   </ul>
+</section>
+
+<section id="predictable">
+  <h2>Is the market predictable at all?</h2>
+  <p>Before building any model, I tested how much information past returns carry about future returns.</p>
+  <table>
+    <tr><th>Test on simple daily returns (95% level)</th><th>Null hypothesis</th><th>Statistic</th><th>p-value</th><th>Result</th></tr>
+    <tr><td>ADF (Augmented Dickey-Fuller)</td><td>non-stationary</td><td>&minus;17.91</td><td>&lt; 0.01</td><td><strong>Stationary</strong></td></tr>
+    <tr><td>KPSS</td><td>stationary</td><td>0.11</td><td>&gt; 0.10</td><td><strong>Stationary</strong></td></tr>
+  </table>
+  <figure class="half">
+    <img src="figures/acf_daily_returns.png" alt="Autocorrelation of daily S&amp;P 500 returns at lags 1 to 7">
+    <figcaption><strong>Autocorrelation of daily returns, 1990&ndash;2026.</strong> Lag 1 is negative and statistically significant (&minus;0.08): a day's move tends to partly reverse the next day. But yesterday's return explains only about 0.08&sup2; &asymp; <strong>0.6%</strong> of the variation in today's return.</figcaption>
+  </figure>
+  <p><strong>Takeaway.</strong> Daily returns are stationary but carry almost no information about the next day, which is what an efficient market looks like. The S&amp;P 500 is the most closely watched index in the world, so this is expected. It is a bad sign for technical analysis and sets low expectations for every model.</p>
+</section>
+
+<section id="baseline">
+  <h2>The baseline: why the initial forest fails</h2>
+  <p>Over the full evaluation period (October 2013 to November 2026), the Milestone 3&ndash;4 forest underperformed always-up on every measure.</p>
+  <table>
+    <tr><th>Oct 2013 &ndash; Nov 2026 (3,281 days)</th><th>Precision</th><th>Accuracy</th><th>Days predicted up</th><th>Total return</th></tr>
+    <tr><td>Initial random forest</td><td>0.537</td><td>0.465</td><td>8%</td><td class="neg">25.4%</td></tr>
+    <tr class="hl"><td>Always up</td><td>0.541</td><td>0.541</td><td>100%</td><td>330.3%</td></tr>
+  </table>
+  <figure class="half">
+    <img src="figures/web_extrapolation.png" alt="Share of test prices above the training maximum vs. share of days the initial forest predicted up, by test block">
+    <figcaption><strong>The forest is extrapolating.</strong> Its predictors are raw price levels, and the index keeps setting new highs. In the first test block, 99.9% of prices were above anything seen in training, and the forest predicted &ldquo;up&rdquo; on 0% of those days. A decision tree can only split on values it has seen, so every new record lands in the same leaf as the few peak days in training.</figcaption>
+  </figure>
 </section>
 
 <section id="contrib">
   <h2>My contributions</h2>
-  <p>The starting point was Dataquest's S&amp;P 500 prediction walkthrough (Vik Paruchuri) and my instructor's simplified classroom version of it. In earlier milestones I reproduced the baseline and tested one setting. For the final project I added the following:</p>
+  <p>The starting point was Dataquest's S&amp;P 500 prediction walkthrough (Vik Paruchuri) and my instructor's simplified classroom version of it. In Milestones 3&ndash;4 I reproduced the baseline and tested one setting. For the final project I added:</p>
   <ul>
-    <li><strong>Diagnosed why the baseline failed.</strong> It used raw price <em>levels</em>. Because the index keeps setting new highs, test-period prices fall outside anything the trees saw during training, and decision trees cannot extrapolate. In one test block, 99.9% of prices were above the training maximum, and the model almost never predicted "up."</li>
-    <li><strong>Replaced price levels with scale-free predictors</strong> built from log returns: momentum over 1 day to 1 year, distance from moving averages, volatility, intraday range and relative volume.</li>
-    <li><strong>Built a walk-forward engine and a return-based hyperparameter search,</strong> following my instructor's suggestion to tune for investment returns using a separate validation period.</li>
-    <li><strong>Validated the program:</strong> checks against look-ahead bias, hand-checked return accounting, a bootstrap of the uncertainty, and robustness checks for trading costs and individual years.</li>
+    <li><strong>The always-up benchmark and its economic justification</strong>, following my instructor's feedback that simply predicting &ldquo;up&rdquo; beat my milestone model's precision.</li>
+    <li><strong>Stationarity and autocorrelation tests</strong> (ADF, KPSS and an autocorrelation chart) to ask whether past prices can predict the market at all.</li>
+    <li><strong>A diagnosis of the baseline's failure:</strong> raw price levels push the forest outside its training range.</li>
+    <li><strong>An optimized random forest</strong> on 11 relative predictors: returns over 1, 5, 20, 60 and 250 days; distance from the 50- and 200-day moving averages; 20-day volatility; intraday range; the open-to-close move; and volume relative to its 20-day average. Because returns are stationary, these values stay in the same range over time: a 1% drop means the same thing in 1995 as in 2025.</li>
+    <li><strong>Hyperparameter tuning by investment return</strong> on a separate validation period, with a bias-variance chart, as my instructor suggested.</li>
+    <li><strong>An ARIMA model</strong> as a classical time-series comparison on the same days.</li>
   </ul>
-  <p>I used generative AI (Claude Opus, through the Hermes Agent app) substantially for code and drafting. This is disclosed in the notebook's AI Use Log.</p>
+  <p>I used generative AI (Claude Opus, through the Hermes Agent app) to help implement the more complex code and format the write-up. The project design and conclusions are my own, and all code was reviewed by me. This is disclosed in the notebook's AI Use Log.</p>
 </section>
 
 <section id="findings">
   <h2>Principal findings</h2>
   <div class="grid">
-    <div class="stat"><b class="neg">0.537 &lt; 0.541</b><span>Baseline precision vs. simply predicting "up" every day</span></div>
-    <div class="stat"><b>0 of 64</b><span>Tuned settings that beat buy-and-hold in the 2014–2019 validation years</span></div>
-    <div class="stat"><b class="pos">+209% vs +132%</b><span>Tuned model vs. buy-and-hold, 2020 to Nov. 2026 (after costs)</span></div>
-    <div class="stat"><b>−1.0% to +12.6%</b><span>95% interval for the tuned model's yearly edge, which includes zero</span></div>
+    <div class="stat"><b class="neg">0.530 &lt; 0.541</b><span>Best model's accuracy vs. always up (test period)</span></div>
+    <div class="stat"><b class="pos">149.9% vs 131.7%</b><span>Optimized forest vs. buy-and-hold total return, 2020 to Nov 2026</span></div>
+    <div class="stat"><b>2020 only</b><span>The only year the optimized forest beat buy-and-hold</span></div>
+    <div class="stat"><b>20.8% &rarr; 149.9%</b><span>Test return from switching to relative predictors and tuning</span></div>
   </div>
 
+  <h3>Tuning: more complexity does not predict better</h3>
   <figure>
-    <img src="figures/test_equity_curves.png" alt="Growth of one dollar, 2020 to 2026, for models A, B, C and buy-and-hold">
-    <figcaption><strong>Held-out test period.</strong> Growth of $1 after 5 bp trading costs. The tuned model (C) pulls ahead in early 2020 and afterward mostly moves in parallel with buy-and-hold (black).</figcaption>
+    <img src="figures/bias_variance_depth.png" alt="Training and validation accuracy and validation return by maximum tree depth">
+    <figcaption><strong>Bias-variance tradeoff, validation period October 2013&ndash;2019.</strong> Training accuracy climbs toward 1.0 as trees get deeper, while validation accuracy stays near the always-up rate (0.542) and falls for very deep trees, which fit noise. Depth 6 had the highest validation return (97.8% vs. 84.1% for always-up), with accuracy essentially tied (0.544).</figcaption>
   </figure>
 
+  <h3>ARIMA</h3>
+  <p>ARIMA(0, 1, 2) with drift was chosen by AIC. The top four orders were within 2 AIC points of each other, and all beat a pure random walk with drift. The drift is about 7&ndash;8% a year, the long-run rise behind the always-up benchmark. Its forecasts are tiny, and it predicts &ldquo;up&rdquo; on 66% of days.</p>
+
+  <h3>The four strategies on the held-out test period</h3>
   <table>
-    <tr><th>Test period (Jan 2020 – Nov 2026)</th><th>Total return</th><th>Annual</th><th>Sharpe</th><th>Max drawdown</th><th>Days invested</th></tr>
-    <tr><td>A. Original model (raw prices)</td><td class="neg">−16.4%</td><td>−2.6%</td><td>−0.17</td><td>−32.0%</td><td>41%</td></tr>
-    <tr><td>B. + log-return predictors</td><td>71.9%</td><td>8.3%</td><td>0.48</td><td>−27.6%</td><td>71%</td></tr>
-    <tr class="hl"><td>C. + tuned for returns</td><td class="pos">208.8%</td><td>17.9%</td><td>0.88</td><td>−26.1%</td><td>94%</td></tr>
-    <tr><td>Buy and hold</td><td>131.6%</td><td>13.1%</td><td>0.61</td><td>−33.9%</td><td>100%</td></tr>
+    <tr><th>Test period (Jan 2020 &ndash; Nov 2026)</th><th>Accuracy</th><th>Total return</th><th>Days invested</th></tr>
+    <tr><td>Always up (buy and hold)</td><td><strong>0.541</strong></td><td>131.7%</td><td>100%</td></tr>
+    <tr><td>Initial random forest (Milestones 3&ndash;4)</td><td>0.472</td><td class="neg">20.8%</td><td>15%</td></tr>
+    <tr class="hl"><td>Optimized random forest (depth 6)</td><td>0.530</td><td class="pos"><strong>149.9%</strong></td><td>88%</td></tr>
+    <tr><td>ARIMA(0, 1, 2) with drift</td><td>0.513</td><td>69.0%</td><td>63%</td></tr>
   </table>
+  <figure>
+    <img src="figures/test_growth_four_strategies.png" alt="Growth of one dollar for the four strategies, 2020 to 2026">
+    <figcaption><strong>Growth of $1, January 2020 to November 2026.</strong> The optimized forest pulls ahead during the 2020 crash and afterward moves roughly in parallel with, or slightly below, buy-and-hold.</figcaption>
+  </figure>
 
   <h3>Where the advantage came from</h3>
   <table>
     <tr><th>Calendar-year return</th><th>2020</th><th>2021</th><th>2022</th><th>2023</th><th>2024</th><th>2025</th><th>2026*</th></tr>
-    <tr class="hl"><td>C. Tuned model</td><td class="pos">57.9%</td><td>29.0%</td><td>−19.3%</td><td>18.9%</td><td>22.5%</td><td>16.8%</td><td>10.4%</td></tr>
-    <tr><td>Buy and hold</td><td>13.5%</td><td>29.6%</td><td>−20.3%</td><td>24.0%</td><td>23.7%</td><td>16.9%</td><td>10.1%</td></tr>
+    <tr class="hl"><td>Optimized random forest</td><td class="pos">47.3%</td><td>26.9%</td><td>&minus;22.6%</td><td>15.2%</td><td>20.8%</td><td>13.0%</td><td>9.7%</td></tr>
+    <tr><td>Always up</td><td>13.6%</td><td>29.6%</td><td>&minus;20.3%</td><td>24.0%</td><td>23.7%</td><td>16.9%</td><td>10.1%</td></tr>
+    <tr><td>ARIMA</td><td>1.1%</td><td>12.7%</td><td>&minus;1.2%</td><td>9.3%</td><td>12.8%</td><td>11.0%</td><td>9.7%</td></tr>
+    <tr><td>Initial random forest</td><td>&minus;1.8%</td><td>0.0%</td><td>2.8%</td><td>14.7%</td><td>0.0%</td><td>4.2%</td><td>0.1%</td></tr>
   </table>
   <p style="color:var(--muted);font-size:.88rem">*2026 through November 6.</p>
-
-  <figure>
-    <img src="figures/validation_grid.png" alt="Heatmaps of validation returns across tree depth, minimum split size and threshold">
-    <figcaption><strong>Tuning on 2014–2019.</strong> Net return for each of the 64 settings. The best setting (shallow trees, lowest threshold) is the one that stays invested almost all the time, and none beat buy-and-hold's 78%. Every extra day in cash gives up the market's upward drift.</figcaption>
-  </figure>
-
-  <figure>
-    <img src="figures/baseline_complexity.png" alt="Training and backtest precision as tree complexity changes">
-    <figcaption><strong>Overfitting in the original model.</strong> More complex trees fit the training data almost perfectly (training precision near 1.0), while out-of-sample precision never beats the always-"up" benchmark (dashed line).</figcaption>
-  </figure>
 </section>
 
 <section id="conclusions">
   <h2>Conclusions</h2>
   <ul>
-    <li><strong>Predicting the daily direction of the market from past prices barely works,</strong> which is consistent with weak-form market efficiency. Precision stayed within about 3 percentage points of the always-"up" rate in every model.</li>
-    <li><strong>The biggest gains came from fixing a modeling error, not from a market insight.</strong> Moving from price levels to returns turned −16% into +72%.</li>
-    <li><strong>Tuning for returns rewarded staying invested.</strong> In a market that drifts upward, time spent in cash is expensive.</li>
-    <li>The tuned model's 2020–2026 win came almost entirely from one crisis. Its exits happened when the market was <em>already</em> volatile, which hints at possible <strong>risk-management</strong> value in turbulent periods, not at general forecasting skill. For a long-term investor, buy-and-hold remains the benchmark to beat.</li>
+    <li><strong>No model beat always-up on accuracy.</strong> The optimized forest came closest (0.530 vs. 0.541).</li>
+    <li><strong>Only the optimized forest beat it on total return, and only because of 2020.</strong> It stepped aside during part of the COVID crash, then trailed buy-and-hold in each of the following six years.</li>
+    <li><strong>Fixing the inputs mattered most.</strong> The milestone forest failed because it was trained on raw price levels that keep reaching new highs. Relative predictors and tuning raised its test return from 20.8% to 149.9%.</li>
+    <li><strong>More complexity did not help.</strong> Deeper trees fit the training data better but did not predict new data better.</li>
+    <li><strong>Economic implication:</strong> daily S&amp;P 500 returns are close to unpredictable from past prices. Because of the market's long-run upward drift, every day out of the market has a cost, and for a typical investor, simply holding the index is very hard to beat.</li>
+    <li><strong>Suggested but not established:</strong> the optimized forest may have some value in crashes. With a single crash in the test period, this cannot be confirmed.</li>
   </ul>
 </section>
 
 <section id="limits">
-  <h2>Limitations</h2>
+  <h2>Limitations and next steps</h2>
   <ul>
-    <li>Trades are assumed to execute at the same close used to make the decision. Next-open execution would be more realistic.</li>
-    <li>The index excludes dividends, and cash earns 0%. Including both would change the returns slightly in each direction.</li>
-    <li>There is one test period dominated by one episode, the winning setting was chosen from 64, and I knew the 2020–2026 market history in advance.</li>
-    <li>In 1991–2006 the data's daily Open usually equals the previous Close, which weakens two of the predictors in early training years.</li>
-    <li>Next steps: total-return data with Treasury-bill interest, evaluation across more crises, comparison with a simple "exit when volatility is high" rule, and eventually applying the same pipeline to GPU rental prices from my senior project.</li>
+    <li><strong>No trading costs.</strong> Strategies that switch in and out more often would fall further behind once commissions and spreads are included.</li>
+    <li><strong>No yield on cash.</strong> Idle cash would normally earn interest, so time out of the market is penalized harshly here.</li>
+    <li><strong>Same-day execution.</strong> Trades are assumed to happen at the same close used to make the decision; trading at the next open would be more realistic.</li>
+    <li><strong>Price index only.</strong> The index itself is not directly tradable; a fund that tracks it, such as SPY, would be more realistic.</li>
+    <li><strong>One test period, dominated by one crash.</strong> The depth choice was also noisy across neighboring depths.</li>
+    <li><strong>Fixed retraining schedule.</strong> Models are retrained every 750 trading days and might benefit from more frequent retraining.</li>
   </ul>
 </section>
 
@@ -149,9 +194,9 @@
   <ul>
     <li><strong>Original project:</strong> Dataquest (Vik Paruchuri), <a href="https://github.com/dataquestio/project-walkthroughs/tree/master/sp_500">S&amp;P 500 prediction walkthrough</a>.</li>
     <li><strong>Classroom starter code and fixed dataset:</strong> Prof. Nicola Rathbun, ECON 3015A, Cal Poly.</li>
-    <li><strong>Data:</strong> S&amp;P 500 index (^GSPC) daily prices from <a href="https://finance.yahoo.com/quote/%5EGSPC/history/">Yahoo Finance</a>. The data file is not re-hosted here; the course file is submitted on Canvas, and a similar file can be downloaded with <code>yfinance</code>.</li>
-    <li><strong>Methods:</strong> <a href="https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html">scikit-learn Random Forest</a>; Fama (1970), <a href="https://doi.org/10.2307/2325486">efficient capital markets</a>; Künsch (1989), <a href="https://doi.org/10.1214/aos/1176347265">block bootstrap</a>.</li>
-    <li><strong>Code:</strong> <a href="https://github.com/Just-Nic-0/econ3015a-sp500-final/blob/main/ECON3015A_Final_SP500_Muller.ipynb">final Jupyter notebook</a> (runs from start to finish with the course data file) and the <a href="https://github.com/Just-Nic-0/econ3015a-sp500-final">project repository</a>.</li>
+    <li><strong>Data:</strong> S&amp;P 500 index (^GSPC) daily prices from <a href="https://finance.yahoo.com/quote/%5EGSPC/history/">Yahoo Finance</a>. The course data file is not re-hosted here.</li>
+    <li><strong>Software:</strong> <a href="https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestClassifier.html">scikit-learn</a> (Pedregosa et al., 2011) and <a href="https://www.statsmodels.org/stable/generated/statsmodels.tsa.arima.model.ARIMA.html">statsmodels</a> (Seabold &amp; Perktold, 2010).</li>
+    <li><strong>Code:</strong> <a href="https://github.com/Just-Nic-0/econ3015a-sp500-final/blob/main/ECON3015A_Final_SP500_Muller_vf.ipynb">final Jupyter notebook</a> (runs from start to finish with the course data file <code>sp500.csv</code> in the same folder) and the <a href="https://github.com/Just-Nic-0/econ3015a-sp500-final">project repository</a>.</li>
   </ul>
 </section>
 </main>
